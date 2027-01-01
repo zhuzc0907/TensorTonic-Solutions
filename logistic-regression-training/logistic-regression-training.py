@@ -1,30 +1,34 @@
 import numpy as np
 
-def _sigmoid(z: np.ndarray) -> np.ndarray:
-    """
-    Returns elementwise sigmoid values.
-    """
-    return np.where(z >= 0, 1/(1+np.exp(-z)), np.exp(z)/(1+np.exp(z)))
+def _sigmoid_inplace(z, out):
+    np.negative(z, out=out)
+    np.exp(out, out=out)
+    out += 1.0
+    np.reciprocal(out, out=out)
+    return out
 
-def train_logistic_regression(X: np.ndarray, y: np.ndarray, lr: float = 0.1, steps: int = 1000) -> tuple[np.ndarray, float]:
-    """
-    Returns the trained weights and bias as (w, b).
-    """
-    # Write code here
-    N, D = X.shape[0], X.shape[-1]
-    w = np.zeros((D, ), dtype=float)
-    b = 0.0
-    for setp in range(steps):
-        z = X @ w + b
-        p = _sigmoid(z)
-        e = p - y
+def train_logistic_regression(X, y, lr=0.1, steps=1000):
+    X = np.ascontiguousarray(X, dtype=np.float32)
+    y = np.ascontiguousarray(y, dtype=np.float32)
+    N, D = X.shape
 
-        # update w, b
-        dw = (X.T @ e) / N
-        db = np.sum(e) / N
+    w = np.zeros(D, dtype=np.float32)
+    b = np.float32(0.0)
+    X_T = np.ascontiguousarray(X.T)          # (D, N) C 连续
 
-        w -= lr * dw
-        b -= lr * db
+    z = np.empty(N, dtype=np.float32)
+    p = np.empty(N, dtype=np.float32)
+    e = np.empty(N, dtype=np.float32)
+    dw = np.empty(D, dtype=np.float32)
 
-    return [w, b]
-    # pass
+    for _ in range(steps):
+        np.matmul(X, w, out=z)
+        z += b
+        _sigmoid_inplace(z, p)
+        np.subtract(p, y, out=e)
+        np.matmul(X_T, e, out=dw)
+        dw *= (lr / N)
+        w -= dw
+        b -= lr * e.mean()
+
+    return w, b
